@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-28T12:37:24.595Z",
+        "reason": "Claude decided: the Uber DESIGN.md, followed per the user's global CLAUDE.md, names Inter as the substitute for UberMove"
+      }
+    ]
+  }
+}

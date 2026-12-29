@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Qarshi 3D</title>
+    <meta name="description" content="OpenStreetMap maʼlumotlari asosida Qarshi shahrining interaktiv 3D koʻrinishi." />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8'/%3E%3Cpath d='M6 25V15l5-3v13m2 0V8l7-3v20m2 0V13l4 2v10' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" />
+    <script>if (/^\/live-?di?rive\/?$|^\/livedirive\/?$/i.test(location.pathname)) document.documentElement.className = 'drive';</script>
+    <style>.drive body > :not(#scene, #loader, #drive) { display: none; }</style>
+  </head>
+  <body>
+    <canvas id="scene" tabindex="0" aria-label="Qarshi shahrining 3D xaritasi. Koʻchish uchun strelkalardan foydalaning."></canvas>
+    <div id="labels" aria-hidden="true"></div>
+
+    <section id="panel" class="card" aria-label="Qidiruv">
+      <header><h1>Qarshi</h1><p id="stats"></p></header>
+      <div class="search">
+        <input id="q" type="search" placeholder="Koʻcha, joy yoki koordinata" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" aria-label="Koʻcha, mahalla yoki joyni qidirish" />
+        <ul id="results" role="listbox" aria-label="Qidiruv natijalari" hidden></ul>
+      </div>
+      <div class="actions">
+        <button id="tour" class="pill primary" type="button"><span>Shahar boʻylab </span>sayohat</button>
+        <button id="cyber" class="pill" type="button" aria-pressed="false" title="C tugmasi">Cyber</button>
+      </div>
+      <div id="online-slot"></div>
+      <a id="go-drive" class="pill" href="/livedrive">Mashinada haydash</a>
+    </section>
+
+    <section id="info" class="card" aria-live="polite" hidden>
+      <button class="close" type="button" aria-label="Yopish">×</button>
+      <h2></h2><p class="lead"></p><dl></dl><div class="links"><button id="info-yandex" type="button">Yandex Mapsʼda koʻrish</button><a target="_blank" rel="noopener">OpenStreetMapʼda ochish</a></div>
+    </section>
+
+    <section id="yandex" class="card" aria-label="Yandex Maps" hidden>
+      <button class="close" type="button" aria-label="Yopish">×</button>
+      <h2>Yandex Maps</h2>
+      <iframe title="Yandex Maps qidiruvi" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
+      <p>Joyni 3D shaharda koʻrish uchun uning koordinatasini yoki toʻliq havolasini qidiruvga joylang.</p>
+      <a target="_blank" rel="noopener">Yandex Mapsʼda ochish</a>
+    </section>
+
+    <div id="hud" aria-hidden="true">
+      <i></i><i></i><i></i><i></i>
+      <div class="hud-top"><span>TOSHKENT VAQTI</span><b id="hud-clock"></b><span id="hud-date"></span><em id="hud-pos"></em><em id="hud-cam"></em><em id="hud-az"></em></div>
+      <div class="hud-near"><span>YAQIN JOYLAR</span><dl id="hud-near"></dl></div>
+    </div>
+
+    <nav id="view" aria-label="Kamera">
+      <button type="button" data-act="in" aria-label="Yaqinlashtirish">+</button>
+      <button type="button" data-act="out" aria-label="Uzoqlashtirish">−</button>
+      <button type="button" data-act="north" aria-label="Shimolga burish"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l4 9H8z" fill="currentColor" /><path d="M12 21l4-9H8z" fill="#afafaf" /></svg></button>
+      <button type="button" data-act="tilt" aria-label="Tepadan koʻrinish">2D</button>
+      <details id="layers">
+        <summary aria-label="Qatlamlar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5" /></svg></summary>
+        <div class="card">
+          <label><input type="checkbox" data-layer="labels" checked /> Nomlar</label>
+          <label><input type="checkbox" data-layer="trees" checked /> Daraxtlar</label>
+          <label><input type="checkbox" data-layer="traffic" checked /> Mashinalar</label>
+          <label><input type="checkbox" data-layer="shadows" checked /> Soyalar</label>
+          <p>Binolar, yoʻllar va suv OpenStreetMapʼdan olingan. Daraxtlar, mashinalar, fasadlar va gumbazlar taxminiy.</p>
+        </div>
+      </details>
+    </nav>
+
+    <section id="time" class="card" aria-label="Kun vaqti">
+      <button id="play" class="round" type="button" aria-label="Vaqtni yurgizish" aria-pressed="false"></button>
+      <output id="clock" for="hour"></output>
+      <input id="hour" type="range" min="0" max="24" step="0.05" aria-label="Kun vaqti" />
+      <button id="now" class="pill" type="button">Hozir</button>
+    </section>
+
+    <p id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> ishtirokchilari</p>
+
+    <div id="loader" role="status"><strong>Qarshi</strong><span id="load-text">Maʼlumot yuklanmoqda</span><progress max="1" value="0" aria-label="Yuklanish"></progress></div>
+    <script type="module" src="/src/entry.js"></script>
+  </body>
+</html>
