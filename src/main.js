@@ -171,7 +171,7 @@ async function start() {
   let peers = null, peersLoading = false;
   $('#online-slot').append(onlineList(net, { from: () => null, open: false, onPick: (u) => { stopTour(); clear(); flyTo({ x: u.pos[0], z: u.pos[1], dist: 120, tilt: 62 }); } }));
   const updatePeers = (dt) => {
-    if (peers) return peers.update(dt, uniforms.uNight.value);
+    if (peers) return peers.update(dt, uniforms.uNight.value, camera.position);
     if (peersLoading || !net.others.some((u) => u.pos)) return;
     peersLoading = true; // mashina modellari birinchi haydovchi chiqqandagina yuklanadi
     import('./drive/peers.js').then((m) => { peers = m.createPeers(scene, net); });

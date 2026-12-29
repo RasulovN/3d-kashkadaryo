@@ -290,8 +290,11 @@ function seatsGeometry(s, q) {
 }
 const bare = (g) => { for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); return g.index ? g.toNonIndexed() : g; };
 
+/** Mashina modelini xotiradan bo'shatadi. */
+export const disposeCar = (root) => root.traverse((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } if (o.geometry.attributes.uv === undefined || o.geometry.type === 'BufferGeometry') o.geometry.dispose(); });
+
 /** O'yinchi mashinasi: batafsil tashqi ko'rinish va salon. */
-export function buildPlayerCar(spec, colorHex, plate) {
+export function buildPlayerCar(spec, colorHex, plate, withCabin = true) {
   const s = spec, q = shape(s), root = new THREE.Group(), body = new THREE.Group(), outside = new THREE.Group(), std = (o) => new THREE.MeshStandardMaterial(o);
   const paint = surfaced(new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.4, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide }), LAYER.plaster, 0.9, 0.02, 0.06);
   const glass = std({ color: '#0a0f12', roughness: 0.04, metalness: 0.35, transparent: true, opacity: 0.66, side: THREE.DoubleSide });
@@ -354,12 +357,11 @@ export function buildPlayerCar(spec, colorHex, plate) {
   shadow.position.y = 0.02;
   root.add(shadow, body);
 
-  const cabin = buildCabin(s, q, paint);
-  cabin.group.visible = false;
-  body.add(cabin.group);
+  const cabin = withCabin ? buildCabin(s, q, paint) : null; // boshqa o'yinchilar mashinasida salon kerak emas
+  if (cabin) { cabin.group.visible = false; body.add(cabin.group); }
   return {
-    root, body, paint, cabin, spec: s, eye: cabin.eye, hood: [f0 + 0.25, s.belt + 0.38, 0],
-    envMaterials: [paint, glass, chrome, alloy, lamps.front, lamps.rear, cabin.hoodMaterial],
+    root, body, paint, cabin, spec: s, eye: cabin?.eye, hood: [f0 + 0.25, s.belt + 0.38, 0],
+    envMaterials: [paint, glass, chrome, alloy, lamps.front, lamps.rear, ...(cabin ? [cabin.hoodMaterial] : [])],
     setInside(on) { outside.visible = !on; cabin.group.visible = on; },
     update(car, dt, L) {
       root.position.set(car.x, 0, car.z);
@@ -370,7 +372,7 @@ export function buildPlayerCar(spec, colorHex, plate) {
       lamps.rear.emissiveIntensity = L.brake ? 2.4 : L.head ? 0.55 : 0;
       blink[0].visible = L.blink < 0 && L.tick || L.hazard && L.tick; blink[1].visible = L.blink > 0 && L.tick || L.hazard && L.tick;
       reverse.visible = !!L.rev;
-      cabin.wheel.rotation.x = car.steer * 5.2;
+      if (cabin) cabin.wheel.rotation.x = car.steer * 5.2;
     },
   };
 }

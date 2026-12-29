@@ -36,7 +36,8 @@ button, summary { cursor: pointer; }
 .online i { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px #0006; }
 .online b, .online small { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .online small { white-space: normal; font-size: 14px; color: var(--body); }
-.online .note { padding: 4px 8px; color: var(--body); }
+.online .note { padding: 4px 16px 8px; color: var(--body); overflow-wrap: anywhere; }
+.online .invite { width: calc(100% - 16px); margin: 0 8px 8px; background: var(--pressed); text-align: center; display: block; min-height: 40px; }
 .cyber .online { background: rgb(255 255 255 / 0.07); border-radius: 0; }
 .cyber .online small, .cyber .online .note { color: #aab2bd; }
 .cyber .online button:not(:disabled):hover { background: rgb(255 255 255 / 0.12); }

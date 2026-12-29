@@ -18,11 +18,11 @@ import { createSky } from '../sky.js';
 import { createCyber } from '../cyber.js';
 import { createWorld } from './world.js';
 import { createCar } from './physics.js';
-import { buildPlayerCar, CARS, COLORS } from './cars.js';
+import { buildPlayerCar, CARS, COLORS, disposeCar } from './cars.js';
 import { createTraffic } from './traffic.js';
 import { createRearCam } from './rearcam.js';
 import { createPeers } from './peers.js';
-import { connect, myName, onlineList, shownName } from '../online.js';
+import { connect, FLAG, myName, onlineList, shownName } from '../online.js';
 import { createProps, createRouteLine } from './props.js';
 import { createAudio } from './audio.js';
 import { createBigMap, drawMini } from './map.js';
@@ -78,16 +78,15 @@ async function start() {
   const mirrorCam = new THREE.PerspectiveCamera(20, 3.8, 0.5, 420), mirrorRT = new THREE.WebGLRenderTarget(304, 80, { type: THREE.HalfFloatType, stencilBuffer: true });
   const rear = createRearCam(renderer, scene, world);
   mirrorRT.texture.wrapS = THREE.RepeatWrapping; mirrorRT.texture.repeat.x = -1; mirrorRT.texture.offset.x = 1;
-  const dispose = (root) => root.traverse((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } if (o.geometry.attributes.uv === undefined || o.geometry.type === 'BufferGeometry') o.geometry.dispose(); });
   const loadCar = () => {
     if (rear.on) rear.show(false, view);
-    if (view) { scene.remove(view.root); dispose(view.root); }
+    if (view) { scene.remove(view.root); disposeCar(view.root); }
     car.spec = spec;
     view = buildPlayerCar(spec, store.color, store.plate);
     view.cabin.mirror.material.map = mirrorRT.texture; view.cabin.mirror.material.color.set('#ffffff');
     scene.add(view.root);
     applyEnv();
-    net.me({ car: spec.id, color: store.color });
+    net.me({ car: spec.id, color: store.color, plate: store.plate });
     $('#car-name').textContent = spec.name; $('#car-plant').textContent = spec.plant;
     $('#specs').innerHTML = [['Quvvat', spec.hp + ' o.k.'], ['Vazn', spec.mass + ' kg'], ['Uzunlik', spec.L.toFixed(2) + ' m']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   };
@@ -120,7 +119,7 @@ async function start() {
   const keys = new Set(), hold = {}, input = { gas: 0, brake: 0, steer: 0, hand: false };
   const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
   const actions = {};
-  const KEY = { KeyC: 'cam', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyR: 'reset', KeyL: 'light', KeyQ: 'left', KeyE: 'right', KeyF: 'hazard' };
+  const KEY = { KeyC: 'cam', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyR: 'reset', KeyL: 'light', KeyQ: 'left', KeyE: 'right', KeyF: 'hazard', KeyT: 'chat', Enter: 'chat' };
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape' && !$('#bigmap').hidden) return actions.map();
@@ -133,12 +132,17 @@ async function start() {
   });
   addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyH') audio.horn(false); });
   addEventListener('blur', () => { keys.clear(); for (const k in hold) hold[k] = false; audio.horn(false); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'drive') actions.pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'drive') { actions.pause(); share(true); } });
   for (const b of document.querySelectorAll('[data-hold]')) {
     b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); hold[b.dataset.hold] = true; });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { hold[b.dataset.hold] = false; });
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  /** Boshqalarga holatimiz. To'xtatilganda mashina joyida turgan bo'lib ko'rinadi. */
+  const share = (force) => {
+    const live = state === 'drive', l = L.hazard || L.blink < 0, r = L.hazard || L.blink > 0;
+    net.move({ x: car.x, z: car.z, yaw: car.yaw, steer: car.steer, speed: live ? car.speed : 0 }, (L.head ? FLAG.head : 0) | (L.brake ? FLAG.brake : 0) | (l ? FLAG.left : 0) | (r ? FLAG.right : 0) | (L.rev ? FLAG.reverse : 0) | (live && keys.has('KeyH') ? FLAG.horn : 0) | (live ? 0 : FLAG.away), force);
+  };
   const readInput = () => {
     const on = (...c) => c.some((k) => keys.has(k));
     let gas = on('KeyW', 'ArrowUp') || hold.gas ? 1 : 0, brake = on('KeyS', 'ArrowDown') || hold.brake ? 1 : 0, steer = (on('KeyD', 'ArrowRight') || hold.right ? 1 : 0) - (on('KeyA', 'ArrowLeft') || hold.left ? 1 : 0), hand = on('Space') || !!hold.hand;
@@ -282,7 +286,19 @@ async function start() {
   let state = 'menu', wet = 0, last = null, bong = -1;
   const FROM = TOUR.map((t) => t[0]);
   $('#from').innerHTML = FROM.map((n) => `<option${n === 'Kurant' ? ' selected' : ''}>${n}</option>`).join('');
-  const spawnAt = (x, z, level = 2) => {
+  /** Yo'lga qo'yadi. Joy band bo'lsa, yo'l bo'ylab eng yaqin bo'sh joy tanlanadi. */
+  const spawnAt = (x, z, level = 2) => { place(x, z, level); lineUp(car.x, car.z, car.yaw, 0); };
+  /** (x, z) atrofida a yo'nalishida qator turadi: avval orqada, keyin oldinda bo'sh joy qidiriladi. */
+  const lineUp = (x, z, a, from) => {
+    for (let i = from; i <= 24; i++) {
+      const d = Math.ceil(i / 2) * 8 * (i % 2 ? -1 : 1), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, r = world.nearestRoad(px, pz, 40);
+      if (peers.list.some((p) => Math.hypot(p.x - px, p.z - pz) < 7.5) || (i && (!r || r.off > 0.6 || world.collide(px, pz, 1.2)))) continue;
+      if (i) { car.place(px, pz, a); camYaw = a; last = null; }
+      return true;
+    }
+    return false;
+  };
+  const place = (x, z, level) => {
     let r = world.nearestRoad(x, z, 400, level) || world.nearestRoad(x, z, 900);
     const e = r.r.one ? 0.2 * r.r.w : r.r.w * 0.24, side = r.r.one ? e : e;
     car.place(r.x - r.dz * side, r.z + r.dx * side, Math.atan2(r.dz, r.dx)); camYaw = car.yaw; last = null;
@@ -296,6 +312,7 @@ async function start() {
     fog = wt === 'fog'; rain = wt === 'rain'; props.rain.visible = rain;
     if ($('#neon').checked !== neon) setNeon($('#neon').checked);
     setHour(w === 'now' ? tashkent() : +w);
+    if (peers.list.some((p) => Math.hypot(p.x - car.x, p.z - car.z) < 7.5)) spawnAt(car.x, car.z);
     traffic.cars.forEach((c) => { if (Math.hypot(c.x - car.x, c.z - car.z) < 18) c.on = false; });
     state = 'drive'; net.me({ on: 'drive', name: $('#who').value.trim() }); $('#garage').hidden = true; $('#ride').hidden = false; shift(); setCam(cam); camera.updateProjectionMatrix();
     document.activeElement?.blur(); startMode();
@@ -310,7 +327,21 @@ async function start() {
   $('#plate').onchange = (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim(); store.plate = v.length > 3 ? v : '70 A 777 QD'; e.target.value = store.plate; save(); loadCar(); };
   $('#who').value = myName();
   $('#who').onchange = (e) => net.me({ name: e.target.value.trim() });
-  $('#online-slot').append(onlineList(net, { from: () => car, open: innerWidth >= 768, onPick: (u) => {
+  const join = (u) => { if (state === 'map') return; if (state === 'paused') actions.pause(); if (!lineUp(u.pos[0], u.pos[1], u.pos[2], 1)) spawnAt(u.pos[0], u.pos[1]); if (state === 'menu') traffic.reset(); toast(state === 'menu' ? `${shownName(u)} yonidan boshlaysiz` : `${shownName(u)} yoniga oʻtdingiz`); };
+  // Suhbat: matn doim textContent orqali chiqadi
+  const talk = $('#say');
+  net.onsay = (u, x) => {
+    const li = document.createElement('li'), b = document.createElement('b'); b.textContent = (u.id === net.id ? 'Siz' : shownName(u)) + ': '; li.append(b, x);
+    $('#log').append(li); while ($('#log').children.length > 5) $('#log').firstChild.remove();
+    setTimeout(() => li.classList.add('old'), 11000); setTimeout(() => li.remove(), 11500);
+    if (u.id !== net.id) { peers.say(u.id, x); if (state === 'drive') audio.note(); }
+  };
+  const closeTalk = () => { talk.hidden = true; $('#text').value = ''; document.activeElement?.blur(); };
+  talk.onsubmit = (e) => { e.preventDefault(); const x = $('#text').value.trim(); if (x) net.say(x); closeTalk(); };
+  talk.onclick = (e) => { const x = e.target.dataset.say; if (x) { net.say(x); closeTalk(); } };
+  talk.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTalk(); } };
+  $('#online-slot').append(onlineList(net, { from: () => car, open: innerWidth >= 768, onJoin: (u) => join(u), onPick: (u) => {
+    if (state === 'menu') return join(u);
     if (state !== 'drive') return;
     mode = 'free'; job = null; showJob('');
     setDest(u.pos[0], u.pos[1], shownName(u));
@@ -334,6 +365,7 @@ async function start() {
   $('#bigmap .side').onclick = (e) => { const z = e.target.dataset.z; if (z) big.zoom(+z); };
 
   Object.assign(actions, {
+    chat() { if (state !== 'drive') return; talk.hidden = !talk.hidden; keys.clear(); if (!talk.hidden) $('#text').focus(); },
     cam: () => setCam((cam + 1) % CAMS.length),
     map() { const m = $('#bigmap'), open = m.hidden; if (open && state === 'menu') return; m.hidden = !open; state = open ? 'map' : 'drive'; keys.clear(); if (open) { $('#paused').hidden = true; audio.idle(); $('#dq').value = ''; search(); big.open(car); $('#dq').focus(); } },
     pause() { if (state === 'map') return; const p = $('#paused'), open = p.hidden; p.hidden = !open; state = open ? 'paused' : 'drive'; keys.clear(); if (open) { audio.idle(); p.querySelector('.main').focus(); } else document.activeElement?.blur(); },
@@ -359,7 +391,18 @@ async function start() {
     for (const k of [reach, 0, -reach]) {
       const wall = world.collide(car.x + c * k, car.z + s * k, r), h = wall || (!neon && world.hitTrunk(car.x + c * k, car.z + s * k, r)); // cyber rejimda daraxtlar ko'rinmaydi
       if (h) { const p = hit(h.nx, h.nz, h.depth); car.yaw += (h.nx * -s + h.nz * c) * Math.sign(k) * Math.min(0.05, p * 0.006); crash(p, wall ? 'Devorga urildingiz' : 'Daraxtga urildingiz'); }
-      for (const o of peers.list.length ? [...traffic.cars, ...peers.list] : traffic.cars) {
+      // O'yinchilar bir-birini turtadi: zarba ikkala mashinaga teng bo'linadi
+      for (const o of peers.list) {
+        if (Math.abs(o.x - car.x) > 9 || Math.abs(o.z - car.z) > 9) continue;
+        for (const q of [1.25, -1.25]) {
+          const dx = car.x + c * k - o.x - Math.cos(o.a) * q, dz = car.z + s * k - o.z - Math.sin(o.a) * q, d = Math.hypot(dx, dz), R = r + 0.88;
+          if (d >= R || d < 0.01) continue;
+          const nx = dx / d, nz = dz / d, own = -(car.vx * nx + car.vz * nz), vn = own + o.vx * nx + o.vz * nz;
+          car.x += nx * (R - d) * 0.5; car.z += nz * (R - d) * 0.5;
+          if (vn > 0) { car.vx += nx * vn * 0.6; car.vz += nz * vn * 0.6; if (own > 1.5) crash(vn, 'Mashinaga urildingiz'); else if (vn > 2.2) { shake = Math.min(3, vn * 0.3); audio.crash(vn); } }
+        }
+      }
+      for (const o of traffic.cars) {
         if (!o.on || Math.abs(o.x - car.x) > 9 || Math.abs(o.z - car.z) > 9) continue;
         for (const q of [1.25, -1.25]) { const dx = car.x + c * k - o.x - Math.cos(o.a) * q, dz = car.z + s * k - o.z - Math.sin(o.a) * q, d = Math.hypot(dx, dz), R = r + 0.88; if (d < R && d > 0.01) { const p = hit(dx / d, dz / d, (R - d) * 0.6, 0.9); o.wait = 4; o.v *= 0.4; crash(p, 'Mashinaga urildingiz'); } }
       }
@@ -381,7 +424,7 @@ async function start() {
       if (last) for (const p of world.stops) { // to'xtash chizig'ini kesib o'tish
         if (Math.abs(p.x - car.x) > 25 || Math.abs(p.z - car.z) > 25 || Math.cos(car.yaw) * p.dx + Math.sin(car.yaw) * p.dz < 0.7) continue;
         const f = spec.L / 2, a = (last[0] - p.x) * p.dx + (last[1] - p.z) * p.dz + f, b = (car.x - p.x) * p.dx + (car.z - p.z) * p.dz + f, lat = -(car.x - p.x) * p.dz + (car.z - p.z) * p.dx;
-        if (a < 0 && b >= 0 && lat > (p.one ? -p.w / 2 - 1 : -0.6) && lat < p.w / 2 + 1.5 && world.signal(p, clock) === 2 && v > 4) fine('red', 12000, 'Qizil chiroqda oʻtdingiz', 6);
+        if (a < 0 && b >= 0 && lat > (p.one ? -p.w / 2 - 1 : -0.6) && lat < p.w / 2 + 1.5 && world.signal(p, net.clock()) === 2 && v > 4) fine('red', 12000, 'Qizil chiroqda oʻtdingiz', 6);
       }
     }
     last = [car.x, car.z];
@@ -420,7 +463,7 @@ async function start() {
       if (Math.floor(hour) !== bong) { if (bong >= 0 && near(KURANT.x, KURANT.z, 500)) audio.chime(Math.floor(hour) % 12 || 12, clamp(1.2 - Math.hypot(car.x - KURANT.x, car.z - KURANT.z) / 420, 0.1, 1)); bong = Math.floor(hour); }
       audio.update(car, CAMS[cam][0] === 'cabin', rain);
     }
-    if (live || state === 'menu') { if (state === 'menu') clock += dt; traffic.update(dt, car, clock, !live, camera.position); }
+    if (live || state === 'menu') { if (state === 'menu') clock += dt; traffic.update(dt, car, net.clock(), !live, camera.position, peers.list); }
     L.brake = live && car.brake > 0.05 && Math.abs(car.speed) > 0.3 || (live && input.hand);
     revT = live && car.mode === 'R' ? Math.min(0.5, Math.max(0, revT) + dt) : live ? Math.max(-0.7, Math.min(0, revT) - dt) : -1;
     L.rev = live && car.mode === 'R';
@@ -432,9 +475,10 @@ async function start() {
     headlight.position.set(car.x + c * h, 0.95, car.z + s * h); headlight.target.position.set(car.x + c * (h + 17), 0, car.z + s * (h + 17)); headlight.target.updateMatrixWorld();
     if (trees.visible) trees.userData.update(camera.position, 170, fog ? 500 : 1500);
     for (const b of buildings.children) if (b.geometry?.boundingSphere) b.visible = b.geometry.boundingSphere.distanceToPoint(camera.position) < (fog ? 600 : 4200);
-    peers.update(dt, uniforms.uNight.value);
-    if (state !== 'menu') net.move(car, (L.head ? 1 : 0) | (L.brake ? 2 : 0));
-    props.update(car, clock);
+    peers.update(dt, uniforms.uNight.value, camera.position);
+    if (state !== 'menu') share();
+    if (live) audio.farHorn(peers.list.reduce((m, p) => (p.flags & FLAG.horn ? Math.max(m, 1 / (1 + (Math.hypot(p.x - car.x, p.z - car.z) / 22) ** 2)) : m), 0));
+    props.update(car, net.clock());
     if (neon) cyber.update(camera.position);
     look.set(car.x + c * 60, 0, car.z + s * 60); sky.follow(state === 'menu' ? car : look, 160);
     if ((hudAt += dt) > 0.1 && live) { hudAt = 0; hud(); }

@@ -43,7 +43,7 @@ export function createTraffic(world, uniforms) {
 
   return {
     group, cars, density: 1,
-    update(dt, player, time, parked, eye) {
+    update(dt, player, time, parked, eye, others = []) {
       glow.color.setScalar(uniforms.uNight.value > 0.25 ? 3.2 : 0.75);
       for (const c of cars) {
         if (c.i >= N * this.density) { c.on = false; continue; }
@@ -56,6 +56,7 @@ export function createTraffic(world, uniforms) {
         const block = (x, z, extra) => { const dx = x - c.x, dz = z - c.z, al = dx * fx + dz * fz; if (al > 0 && al < 30 && Math.abs(-dx * fz + dz * fx) < 1.75) want = Math.min(want, Math.max(0, (al - 5.6 - extra) * 0.75)); };
         for (const o of cars) if (o !== c && o.on) block(o.x, o.z, 0);
         if (!parked) block(player.x, player.z, 3);
+        for (const o of others) block(o.x, o.z, 3);
         for (const p of world.stops) {
           if (p.dx * fx + p.dz * fz < 0.75) continue;
           const dx = p.x - c.x, dz = p.z - c.z, al = dx * p.dx + dz * p.dz - 2.6;
