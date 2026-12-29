@@ -25,7 +25,7 @@ export async function loadCity() {
   return {
     ...meta,
     count: raw.counts.length,
-    trees: raw.trees,
+    trees: clearTrees(raw.trees, q),
     treeQuant: q,
     building(i) {
       return {
@@ -37,6 +37,14 @@ export async function loadCity() {
     fromLatLon: (lat, lon) => [(lon - meta.origin[1]) * meta.scale[0], -(lat - meta.origin[0]) * meta.scale[1]],
     toLatLon: (x, z) => [meta.origin[0] - z / meta.scale[1], meta.origin[1] + x / meta.scale[0]],
   };
+}
+
+// Kurant aylanasi va unga kirish yo'llari ochiq turadi: daraxtlar shu doiradan tashqarida [x, z, radius]
+const CLEAR = [-157.1, 1299.7, 90];
+function clearTrees(t, q) {
+  const out = [];
+  for (let i = 0; i < t.length; i += 3) if (Math.hypot(t[i] * q - CLEAR[0], t[i + 1] * q - CLEAR[1]) > CLEAR[2]) out.push(t[i], t[i + 1], t[i + 2]);
+  return Int16Array.from(out);
 }
 
 export const pairs = (f) => Array.from({ length: f.length / 2 }, (_, i) => [f[2 * i], f[2 * i + 1]]);

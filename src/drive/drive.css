@@ -106,6 +106,14 @@
 .online small { white-space: normal; font-size: 14px; font-weight: 400; color: var(--d-dim); font-variant-numeric: tabular-nums; }
 .online .note { padding: 4px 8px 8px; font-size: 14px; color: var(--d-dim); }
 
+/* Orqa kamera: tasvirni canvas chizadi, bu faqat rom */
+#rear { position: fixed; z-index: 1; left: 50%; top: 24px; translate: -50% 0; margin: 0; width: clamp(200px, calc(100vw - 800px), 460px); aspect-ratio: 16 / 9; box-sizing: border-box; border-radius: 4px; box-shadow: 0 0 0 4px #0c0d0f, 0 8px 24px rgb(0 0 0 / 0.4); pointer-events: none; }
+#rear figcaption { position: absolute; inset: 8px 8px auto; display: flex; justify-content: space-between; gap: 8px; font-size: 14px; line-height: 20px; }
+#rear :is(b, span) { background: var(--d-bg); border-radius: 6px; padding: 2px 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#rear .warn { background: #ffd23f; color: #000; }
+#rear .stop { background: #c81e2a; color: #fff; }
+#ride:has(#rear:not([hidden])) ~ #toasts { top: calc(clamp(200px, 100vw - 800px, 460px) * 0.5625 + 40px); }
+
 @media (max-width: 1180px) { #keys { display: none; } }
 @media (pointer: coarse), (max-width: 767px) {
   #keys { display: none; }
@@ -128,6 +136,9 @@
   #dash { bottom: 132px; right: 16px; }
   #kmh { font-size: 48px; line-height: 44px; min-width: 84px; }
   #toasts { top: 200px; }
+  #rear { left: 12px; top: 68px; translate: none; width: min(300px, calc(100vw - 168px)); }
+  #ride:has(#rear:not([hidden])) #top { visibility: hidden; }
+  #ride:has(#rear:not([hidden])) ~ #toasts { top: 252px; }
 }
 @media (max-width: 767px) {
   #garage { left: 0; right: 0; bottom: 0; top: 38vh; width: auto; border-radius: 16px 16px 0 0; padding: 16px; gap: 12px; }

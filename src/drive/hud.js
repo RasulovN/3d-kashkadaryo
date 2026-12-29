@@ -32,6 +32,7 @@ export const TEMPLATE = `<div id="drive">
     <div id="dash"><span id="limit" title="Ruxsat etilgan tezlik"></span><i id="bl">${I.left}</i><div><b id="kmh">0</b><small>km/soat</small></div><i id="br">${I.right}</i><em id="gear">D1</em><i id="hl">${I.light}</i></div>
     <p id="keys"><kbd>W</kbd><kbd>S</kbd> gaz, tormoz <kbd>A</kbd><kbd>D</kbd> rul <kbd>Probel</kbd> qoʻl tormozi <kbd>C</kbd> kamera <kbd>M</kbd> xarita <kbd>H</kbd> signal <kbd>L</kbd> chiroq <kbd>Q</kbd><kbd>E</kbd> burilish <kbd>R</kbd> yoʻlga qaytish</p>
     <div id="touch"><div><button data-hold="left" aria-label="Chapga">${I.left}</button><button data-hold="right" aria-label="Oʻngga">${I.right}</button></div><div><button data-hold="hand">Qoʻl</button><button data-hold="brake">Tormoz</button><button data-hold="gas" class="gas">Gaz</button></div></div>
+    <figure id="rear" hidden><figcaption><b>Orqa kamera</b><span id="rear-d"></span></figcaption></figure>
     <div id="count" aria-live="assertive"></div>
   </div>
   <div id="online-slot"></div>

@@ -17,7 +17,7 @@ function nameTag(text, color) {
 
 /** Boshqa haydovchilarning mashinalari. Tarmoqdan sekundiga 10 ta nuqta keladi, orasi silliqlanadi. */
 export function createPeers(scene, net) {
-  const live = new Map(), list = [], dark = new THREE.MeshStandardMaterial({ color: '#0f1113', roughness: 0.3, side: THREE.DoubleSide }), lamp = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const live = new Map(), list = [], dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, side: THREE.DoubleSide }), lamp = new THREE.MeshBasicMaterial({ vertexColors: true });
   let envMap = null;
   const drop = (id, p) => { scene.remove(p.root); p.paint.dispose(); p.tag.material.map.dispose(); p.tag.material.dispose(); live.delete(id); list.splice(list.indexOf(p), 1); };
   return {

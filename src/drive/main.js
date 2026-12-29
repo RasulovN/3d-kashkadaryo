@@ -20,6 +20,7 @@ import { createWorld } from './world.js';
 import { createCar } from './physics.js';
 import { buildPlayerCar, CARS, COLORS } from './cars.js';
 import { createTraffic } from './traffic.js';
+import { createRearCam } from './rearcam.js';
 import { createPeers } from './peers.js';
 import { connect, myName, onlineList, shownName } from '../online.js';
 import { createProps, createRouteLine } from './props.js';
@@ -69,15 +70,17 @@ async function start() {
 
   // ---------- Mashina ----------
   let spec = CARS.find((c) => c.id === store.car) || CARS[0], view = null;
-  const car = createCar(spec), L = { head: false, brake: false, blink: 0, hazard: false, tick: false };
+  const car = createCar(spec), L = { head: false, brake: false, blink: 0, hazard: false, tick: false, rev: false };
   let env = null;
-  const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 d; uniform vec3 a, b; void main(){ float y = normalize(d).y; vec3 g = vec3(0.09, 0.08, 0.065) * (0.25 + b.r); gl_FragColor = vec4(y < 0.0 ? mix(b * 0.45, g, smoothstep(0.0, 0.12, -y)) : mix(b * 1.15, a, pow(y, 0.55)), 1.0); }' });
+  const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 d; uniform vec3 a, b; void main(){ float y = normalize(d).y; vec3 g = vec3(0.09, 0.08, 0.065) * (0.25 + b.r); gl_FragColor = vec4(y < 0.0 ? mix(b * 0.45, g, smoothstep(0.0, 0.12, -y)) : mix(b * 1.15, a, pow(y, 0.55)), 1.0); float az = floor(atan(d.z, d.x) * 7.0), h = 0.06 + 0.13 * fract(sin(az * 12.9) * 43758.5); if (y >= 0.0 && y < h) gl_FragColor.rgb *= 0.42; }' });
   envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), envMat));
   const applyEnv = () => { if (!env) return; if (view) for (const m of view.envMaterials) { m.envMap = env.texture; m.envMapIntensity = 1; m.needsUpdate = true; } traffic.env(env.texture); peers.env(env.texture); };
   const mirrorCam = new THREE.PerspectiveCamera(20, 3.8, 0.5, 420), mirrorRT = new THREE.WebGLRenderTarget(304, 80, { type: THREE.HalfFloatType, stencilBuffer: true });
+  const rear = createRearCam(renderer, scene, world);
   mirrorRT.texture.wrapS = THREE.RepeatWrapping; mirrorRT.texture.repeat.x = -1; mirrorRT.texture.offset.x = 1;
   const dispose = (root) => root.traverse((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } if (o.geometry.attributes.uv === undefined || o.geometry.type === 'BufferGeometry') o.geometry.dispose(); });
   const loadCar = () => {
+    if (rear.on) rear.show(false, view);
     if (view) { scene.remove(view.root); dispose(view.root); }
     car.spec = spec;
     view = buildPlayerCar(spec, store.color, store.plate);
@@ -419,6 +422,9 @@ async function start() {
     }
     if (live || state === 'menu') { if (state === 'menu') clock += dt; traffic.update(dt, car, clock, !live, camera.position); }
     L.brake = live && car.brake > 0.05 && Math.abs(car.speed) > 0.3 || (live && input.hand);
+    revT = live && car.mode === 'R' ? Math.min(0.5, Math.max(0, revT) + dt) : live ? Math.max(-0.7, Math.min(0, revT) - dt) : -1;
+    L.rev = live && car.mode === 'R';
+    if (rear.on ? revT <= -0.7 : revT > 0.12) rear.show(!rear.on, view);
     view.update(car, live ? dt : 0, L);
     placeCamera(dt); camera.updateMatrixWorld();
     const c = Math.cos(car.yaw), s = Math.sin(car.yaw), h = spec.L / 2 - 0.1;
@@ -439,20 +445,22 @@ async function start() {
       n++;
     }
     frameNo++;
-    if (live && CAMS[cam][0] === 'cabin' && store.mirror && frameNo % 3 === 0) {
+    if (live && CAMS[cam][0] === 'cabin' && store.mirror && frameNo % (rear.on ? 9 : 3) === 0) {
       const vis = view.root.visible; view.root.visible = false;
       mirrorCam.position.set(car.x - c * h, 1.25, car.z - s * h); mirrorCam.lookAt(car.x - c * 40, 0.9, car.z - s * 40);
       renderer.setRenderTarget(mirrorRT); renderer.clear(); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); view.root.visible = vis;
     }
+    if (rear.on) rear.render(car, view, { night: neon ? 0 : uniforms.uNight.value, light: headlight, others: peers.list.length ? [...traffic.cars, ...peers.list] : traffic.cars, frame: frameNo });
     if (!simple && (neon || uniforms.uNight.value > 0.25)) composer.render(); else renderer.render(scene, camera);
+    if (rear.on) rear.overlay();
     // Sekin qurilmada avval zichlik, keyin bloom kamayadi
     slow = raw > 0.034 && raw < 0.5 ? slow + 1 : Math.max(0, slow - 2);
     if (slow > 40) { slow = 0; if (ratio > 0.8) { ratio = Math.max(0.7, ratio * 0.82); resize(); } else simple = true; }
   };
-  let frameNo = 0;
+  let frameNo = 0, revT = -1;
   renderer.setAnimationLoop(frame);
   requestAnimationFrame(() => requestAnimationFrame(() => { loader.classList.add('done'); setTimeout(() => loader.remove(), 600); document.body.dataset.ready = '1'; }));
-  if (import.meta.env.DEV) window.__drive = { net, peers, car, world, traffic, nav, setHour, setCam, setDest, actions, input, keys, spawnAt, renderer, city, get state() { return state; }, get mode() { return mode; }, get job() { return job; }, get ratio() { return ratio; }, get simple() { return simple; }, store };
+  if (import.meta.env.DEV) window.__drive = { rear, net, peers, car, world, traffic, nav, setHour, setCam, setDest, actions, input, keys, spawnAt, renderer, city, get state() { return state; }, get mode() { return mode; }, get job() { return job; }, get ratio() { return ratio; }, get simple() { return simple; }, store };
 }
 start().catch((err) => {
   console.error(err);

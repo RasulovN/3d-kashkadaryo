@@ -5,7 +5,7 @@ const N = 44, TYPES = ['cobalt', 'gentra', 'tracker', 'damas'], PAINT = ['#f1f1e
 
 /** O'yinchi atrofidagi mashinalar: o'ng qatorda yuradi, masofa saqlaydi, qizilda to'xtaydi. */
 export function createTraffic(world, uniforms) {
-  const group = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide }), dark = new THREE.MeshStandardMaterial({ color: '#0f1113', roughness: 0.3, side: THREE.DoubleSide }), glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const group = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.2, side: THREE.DoubleSide }), dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, side: THREE.DoubleSide }), glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   const kinds = TYPES.map((id) => {
     const spec = CARS.find((c) => c.id === id), g = trafficGeometry(spec), per = Math.ceil(N / TYPES.length), meshes = [[g.paint, paint], [g.dark, dark], [g.lamps, glow]].map(([geo, m]) => new THREE.InstancedMesh(geo, m, per));
     for (const m of meshes) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
